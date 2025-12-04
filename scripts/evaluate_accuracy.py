@@ -13,12 +13,12 @@ def load_dataset_index(index_path: Path) -> Dict[str, str]:
     """
     with index_path.open("r", encoding="utf-8") as f:
         data = json.load(f)
-    
+
     ground_truth: Dict[str, str] = {}
     for entry in data:
         img_path = Path(entry["image_path"])
         ground_truth[str(img_path)] = entry["class_id"]
-    
+
     return ground_truth
 
 
@@ -28,12 +28,12 @@ def load_predictions(pred_path: Path) -> Dict[str, Dict[str, str]]:
     """
     with pred_path.open("r", encoding="utf-8") as f:
         data = json.load(f)
-    
+
     predictions: Dict[str, Dict[str, str]] = {}
     for entry in data:
         img_path = Path(entry["image"])
         predictions[str(img_path)] = entry
-    
+
     return predictions
 
 
@@ -94,17 +94,17 @@ def evaluate_accuracy(
     pred_normalized = {
         normalize_path(k): v for k, v in predictions.items()
     }
-    
+
     # Find common images
     common_paths = set(gt_normalized.keys()) & set(pred_normalized.keys())
-    
+
     if not common_paths:
         return {
             "error": "No matching images between dataset and predictions",
             "ground_truth_count": len(gt_normalized),
             "predictions_count": len(pred_normalized),
         }
-    
+
     # Overall metrics
     total = len(common_paths)
     correct = 0
@@ -114,11 +114,11 @@ def evaluate_accuracy(
     class_stats: Dict[str, Dict[str, int]] = defaultdict(
         lambda: {"total": 0, "correct": 0}
     )
-    
+
     # Hierarchical level breakdown
     level_counts: Dict[str, int] = defaultdict(int)
     level_correct: Dict[str, int] = defaultdict(int)
-    
+
     # Track misclassifications
     misclassifications: List[Dict[str, str]] = []
 
@@ -137,7 +137,7 @@ def evaluate_accuracy(
         hier_level = pred_entry.get("hierarchical_level", "")
         pred_subcat = pred_entry.get("sub_category", "")
         pred_bigcat = pred_entry.get("big_category", "")
-        
+
         class_stats[true_label]["total"] += 1
         level_counts[hier_level] += 1
 
@@ -150,7 +150,7 @@ def evaluate_accuracy(
         is_new_part = true_label not in training_set
         if is_new_part:
             new_images_total += 1
-        
+
         # Check part-level match
         if pred_label == true_label:
             correct += 1
@@ -168,7 +168,7 @@ def evaluate_accuracy(
                 "predicted_subcat": pred_subcat,
                 "predicted_bigcat": pred_bigcat,
             })
-            
+
             if hier_level in ["sub_category", "big_category"]:
                 level_correct[hier_level] += 1
 
@@ -181,7 +181,7 @@ def evaluate_accuracy(
         # If part is correct and it's a new part image, count it
         if pred_label == true_label and is_new_part:
             new_images_correct += 1
-    
+
     # Calculate per-class accuracy
     per_class_accuracy = {}
     for class_id, stats in class_stats.items():
@@ -192,13 +192,13 @@ def evaluate_accuracy(
                 "correct": stats["correct"],
                 "total": stats["total"],
             }
-    
+
     # Sort by accuracy (worst first for easier review)
     sorted_classes = sorted(
         per_class_accuracy.items(),
         key=lambda x: float(x[1]["accuracy"]),
     )
-    
+
     # Calculate hierarchical accuracy
     hierarchical_accuracy = {}
     for level, count in level_counts.items():
@@ -227,7 +227,7 @@ def evaluate_accuracy(
     test_parts = set(class_stats.keys())
     seen_parts = sorted([p for p in test_parts if p in training_set])
     new_parts = sorted([p for p in test_parts if p not in training_set])
-    
+
     # Build summary (top of file fields)
     overall_pct = correct / total if total else 0.0
     part_pct = correct_part / total if total else 0.0
@@ -320,23 +320,23 @@ def main() -> None:
         ),
     )
     args = parser.parse_args()
-    
+
     dataset_path = Path(args.dataset_index)
     pred_path = Path(args.predictions)
-    
+
     if not dataset_path.exists():
         raise FileNotFoundError(f"Dataset index '{dataset_path}' not found.")
     if not pred_path.exists():
         raise FileNotFoundError(f"Predictions '{pred_path}' not found.")
-    
+
     print("Loading dataset index...")
     ground_truth = load_dataset_index(dataset_path)
     print(f"Loaded {len(ground_truth)} ground truth labels.")
-    
+
     print("Loading predictions...")
     predictions = load_predictions(pred_path)
     print(f"Loaded {len(predictions)} predictions.")
-    
+
     # Load category metadata and training parts list
     labels_csv_path = Path(args.labels_csv) if args.labels_csv else None
     embeddings_path = Path(args.embeddings) if args.embeddings else None
@@ -350,13 +350,13 @@ def main() -> None:
         category_meta,
         training_parts,
     )
-    
+
     if "error" in results:
         print(f"Error: {results['error']}")
         print(f"Ground truth images: {results['ground_truth_count']}")
         print(f"Prediction images: {results['predictions_count']}")
         return
-    
+
     # Print summary
     print("\n" + "=" * 60)
     print("ACCURACY REPORT")
@@ -366,7 +366,7 @@ def main() -> None:
         f"({results['correct']}/{results['total']})"
     )
     print(f"Images matched: {results['images_matched']}")
-    
+
     if results.get("hierarchical_breakdown"):
         print("\nHierarchical Level Breakdown:")
         for level, stats in results["hierarchical_breakdown"].items():
@@ -374,35 +374,35 @@ def main() -> None:
                 f"  {level}: {stats['accuracy']} "
                 f"({stats['correct']}/{stats['total']})"
             )
-    
+
     print(f"\nTotal classes evaluated: {len(results['per_class_accuracy'])}")
-    
+
     print("\nWorst 5 Classes:")
     for class_id, stats in list(results["worst_classes"].items())[:5]:
         print(
             f"  {class_id}: {stats['accuracy']} "
             f"({stats['correct']}/{stats['total']})"
         )
-    
+
     print("\nBest 5 Classes:")
     for class_id, stats in list(results["best_classes"].items())[-5:]:
         print(
             f"  {class_id}: {stats['accuracy']} "
             f"({stats['correct']}/{stats['total']})"
         )
-    
+
     print(
         f"\nMisclassifications: {results['misclassifications_count']} "
         f"(see report for details)"
     )
-    
+
     # Save report
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with output_path.open("w", encoding="utf-8") as f:
         json.dump(results, f, indent=2)
     print(f"\nFull report saved to: {output_path}")
-    
+
     # Save misclassifications if requested
     if args.misclassifications:
         misclass_path = Path(args.misclassifications)

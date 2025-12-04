@@ -96,12 +96,42 @@ def compute_image_embedding(
     model,
     preprocess,
     device: str,
+    num_crops: int = 1,
 ) -> torch.Tensor:
+    """
+    Compute image embedding with optional multi-crop averaging.
+    """
     img = Image.open(img_path).convert("RGB")
-    image_tensor = preprocess(img).unsqueeze(0).to(device)
+
+    if num_crops == 1:
+        # Single center crop (default)
+        image_tensor = preprocess(img).unsqueeze(0).to(device)
+        with torch.no_grad():
+            emb = model.encode_image(image_tensor)
+        return emb.squeeze().cpu()
+
+    # Multi-crop: center + corners
+    w, h = img.size
+    crops = [preprocess(img)]  # Center crop
+
+    if num_crops > 1:
+        crop_size = min(w, h)
+        step = max(1, (max(w, h) - crop_size) // 2)
+        for dx, dy in [(0, 0), (step, 0), (0, step), (step, step)]:
+            if len(crops) >= num_crops:
+                break
+            try:
+                cropped = img.crop((dx, dy, dx + crop_size, dy + crop_size))
+                crops.append(preprocess(cropped))
+            except Exception:
+                continue
+
+    crop_tensors = torch.stack(crops).to(device)
     with torch.no_grad():
-        emb = model.encode_image(image_tensor)
-    return emb.squeeze().cpu()  # [D]
+        embs = model.encode_image(crop_tensors)
+
+    avg_emb = embs.mean(dim=0)
+    return avg_emb.cpu()  # [D]
 
 
 def predict_labels(
@@ -114,6 +144,7 @@ def predict_labels(
     bigcat_centroids: Optional[Tuple[torch.Tensor, List[str]]] = None,
     part_threshold: float = 0.35,
     subcat_threshold: float = 0.30,
+    num_crops: int = 1,
 ) -> List[Dict[str, str]]:
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model, preprocess = clip.load(model_name, device=device, jit=False)
@@ -125,6 +156,7 @@ def predict_labels(
             model,
             preprocess,
             device,
+            num_crops=num_crops,
         )  # [D]
         emb = torch.nn.functional.normalize(emb.unsqueeze(0), dim=1)  # [1, D]
 
@@ -134,6 +166,7 @@ def predict_labels(
         decided = False
         if part_centroids is not None:
             part_mat, part_labels = part_centroids  # [P, D], [P]
+            part_mat = part_mat.float()  # Ensure float32
             sims_part = emb @ part_mat.T  # [1, P]
             p_idx = int(torch.argmax(sims_part, dim=1).item())
             p_conf = float(sims_part[0, p_idx].item())
@@ -162,6 +195,7 @@ def predict_labels(
         # 2) Subcategory-level fallback
         if subcat_centroids is not None:
             sub_mat, sub_labels = subcat_centroids  # [S, D], [S]
+            sub_mat = sub_mat.float()  # Ensure float32
             sims_sub = emb @ sub_mat.T  # [1, S]
             s_idx = int(torch.argmax(sims_sub, dim=1).item())
             s_conf = float(sims_sub[0, s_idx].item())
@@ -191,6 +225,7 @@ def predict_labels(
         # 3) Big-category fallback
         if bigcat_centroids is not None:
             big_mat, big_labels = bigcat_centroids  # [B, D], [B]
+            big_mat = big_mat.float()  # Ensure float32
             sims_big = emb @ big_mat.T  # [1, B]
             b_idx = int(torch.argmax(sims_big, dim=1).item())
             b_conf = float(sims_big[0, b_idx].item())
@@ -289,6 +324,15 @@ def _main() -> None:
         help=(
             "Optional CSV with part metadata (ID, bigcat, subcat). "
             "If provided, adds big_category and sub_category to output."
+        ),
+    )
+    parser.add_argument(
+        "--multi-crop",
+        type=int,
+        default=1,
+        help=(
+            "Number of crops to average for prediction (1=single, "
+            "5=center+corners for robustness)."
         ),
     )
     args = parser.parse_args()
@@ -400,6 +444,7 @@ def _main() -> None:
         bigcat_centroids=bigcat_centroids,
         part_threshold=args.part_threshold,
         subcat_threshold=args.subcat_threshold,
+        num_crops=args.multi_crop,
     )
 
     out_path = Path(args.output)

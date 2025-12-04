@@ -290,6 +290,14 @@ def main() -> None:
         default=None,
         help="Optional CSV for metadata (ID,bigcat,subcat).",
     )
+    parser.add_argument(
+        "--multi-crop",
+        type=int,
+        default=1,
+        help=(
+            "Number of crops to average (1=single, 5=center+corners)."
+        ),
+    )
     args = parser.parse_args()
 
     root = Path(args.root)
