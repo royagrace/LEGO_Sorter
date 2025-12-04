@@ -1,0 +1,80 @@
+# Python virtual environment
+clip-env/
+venv/
+env/
+.venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Model files (large PyTorch models)
+*.pt
+
+# Large data files
+models/embeddings.pt
+models/predictions.json
+models/dataset_index.json
+models/dataset_index_mill.json
+models/*/predictions*.json
+
+# Keep small config JSONs but exclude large prediction files
+# (already handled by patterns above)
+
+# Dataset images (not in repo)
+data/
+dataset/
+images/
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Test coverage
+htmlcov/
+.tox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+
+# Logs
+*.log
+
+# Environment variables
+.env
+
+# SLURM output files
+slurm-*.out
+*.out
