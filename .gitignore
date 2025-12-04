@@ -24,8 +24,9 @@ models/*/predictions*.json
 # Keep small config JSONs but exclude large prediction files
 # (already handled by patterns above)
 
-# Dataset images (not in repo)
-data/
+# Dataset images (not in repo) but keep CSV files
+data/*
+!data/*.csv
 dataset/
 images/
 
